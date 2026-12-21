@@ -1,0 +1,545 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Journal alimentaire</title>
+<meta name="description" content="Suivi alimentaire quotidien : repas, eau, bilan mensuel.">
+<meta name="theme-color" content="#f5f7f4">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Journal alimentaire">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+:root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+body{margin:0}
+[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%}
+/* Layout: single column app, sticky tab bar; entry = date strip + meal cards + water; summary = tiles + weekly table + daily table */
+:root{
+  --bg:#f5f7f4; --surface:#ffffff; --fg:#17231d; --muted:#5d6b63; --line:#dde4de;
+  --accent:#2c6e4f; --accent-fg:#ffffff; --accent-soft:#e0efe6;
+  --water:#2a6f97; --water-soft:#dcebf4;
+  --ok-bg:#d4ecd9; --ok-fg:#1d5a34;
+  --warn-bg:#fbe3c3; --warn-fg:#7a4410;
+  --bad-bg:#f6c9c4; --bad-fg:#8a1f17; --bad-solid:#c4382c; --warn-solid:#e08a1e;
+  --wait-bg:#e8ece9; --wait-fg:#4b5a52;
+  --font-display:'Space Grotesk',system-ui,sans-serif; --font-body:'Inter',system-ui,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#121915; --surface:#1a231e; --fg:#e8efe9; --muted:#9aaaa0; --line:#2b3830;
+  --accent:#5fb58a; --accent-fg:#0d1812; --accent-soft:#223a2d;
+  --water:#6db6df; --water-soft:#1f3442;
+  --ok-bg:#1f4630; --ok-fg:#a9e2bc;
+  --warn-bg:#4a3216; --warn-fg:#f2c98f;
+  --bad-bg:#552220; --bad-fg:#f5b5ae; --bad-solid:#e8776c; --warn-solid:#e6a24a;
+  --wait-bg:#26312b; --wait-fg:#a9b8af; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#121915; --surface:#1a231e; --fg:#e8efe9; --muted:#9aaaa0; --line:#2b3830;
+  --accent:#5fb58a; --accent-fg:#0d1812; --accent-soft:#223a2d;
+  --water:#6db6df; --water-soft:#1f3442;
+  --ok-bg:#1f4630; --ok-fg:#a9e2bc;
+  --warn-bg:#4a3216; --warn-fg:#f2c98f;
+  --bad-bg:#552220; --bad-fg:#f5b5ae; --bad-solid:#e8776c; --warn-solid:#e6a24a;
+  --wait-bg:#26312b; --wait-fg:#a9b8af; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font:15px/1.45 var(--font-body);
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:0 40px}
+.wrap{max-width:720px;margin:0 auto}
+header{padding-top:18px;display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+h1{font:700 22px/1.2 var(--font-display);margin:0;letter-spacing:-.01em}
+.sync{font-size:12px;color:var(--muted);text-align:right}
+.tabs{display:flex;gap:4px;margin:14px 0 18px;padding:4px;background:var(--surface);border:1px solid var(--line);border-radius:12px;position:sticky;top:env(safe-area-inset-top,0px);z-index:5}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:var(--bg);z-index:10}
+.tab{flex:1;border:0;background:transparent;color:var(--muted);font:600 14px var(--font-body);padding:10px;border-radius:9px;cursor:pointer}
+.tab[aria-selected="true"]{background:var(--accent);color:var(--accent-fg)}
+button{font-family:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.datebar{display:flex;align-items:center;gap:8px;margin-bottom:12px}
+.datebar .title{flex:1;text-align:center;font:600 17px var(--font-display)}
+.datebar .title::first-letter{text-transform:uppercase}
+.icon-btn{width:42px;height:42px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--fg);font-size:18px;cursor:pointer}
+.today-btn{border:1px solid var(--line);background:var(--surface);color:var(--accent);border-radius:10px;padding:0 12px;height:42px;font-weight:600;cursor:pointer}
+.today-btn[hidden]{display:none}
+.strip{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}
+.stat{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.stat .k{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+.stat .v{font:700 22px var(--font-display);font-variant-numeric:tabular-nums;margin-top:2px}
+.stat .v small{font:500 13px var(--font-body);color:var(--muted)}
+.bar{height:6px;border-radius:3px;background:var(--wait-bg);margin-top:8px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--water);border-radius:3px;transition:width .25s}
+.stat.done .bar i{background:var(--accent)}
+.stat.ok .bar i{background:var(--ok-fg)}
+.stat.mid .bar i{background:var(--warn-solid)}
+.stat.low .bar i{background:var(--bad-solid)}
+.stat.ok .v{color:var(--ok-fg)}
+.stat.mid .v{color:var(--warn-fg)}
+.stat.low .v{color:var(--bad-fg)}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:6px 14px 8px;margin-bottom:12px}
+.card h2{font:600 13px var(--font-body);text-transform:uppercase;letter-spacing:.07em;color:var(--muted);margin:10px 0 2px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 0;border-top:1px solid var(--line)}
+.row:first-of-type{border-top:0}
+.row .name{flex:1;min-width:0}
+.stepper{display:flex;align-items:center;gap:2px}
+.stepper button{width:40px;height:40px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--fg);font-size:20px;line-height:1;cursor:pointer}
+.stepper button:active{background:var(--accent-soft)}
+.stepper output{min-width:34px;text-align:center;font:600 17px var(--font-display);font-variant-numeric:tabular-nums}
+.stepper output.on{color:var(--accent)}
+.water .big{display:flex;align-items:center;gap:8px;padding:6px 0 4px}
+.water input{width:96px;font:700 26px var(--font-display);font-variant-numeric:tabular-nums;border:1px solid var(--line);border-radius:10px;padding:6px 10px;background:var(--bg);color:var(--fg);text-align:right}
+.water .unit{font:600 16px var(--font-display);color:var(--muted)}
+.quick{display:flex;flex-wrap:wrap;gap:8px;padding:6px 0 8px}
+.chip{border:1px solid var(--line);background:var(--water-soft);color:var(--fg);border-radius:999px;padding:9px 14px;font-weight:600;font-size:14px;cursor:pointer}
+.chip.minus{background:var(--bg)}
+.hint{color:var(--muted);font-size:13px;margin:4px 2px 0}
+/* bilan */
+.tiles{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-bottom:16px}
+h3{font:700 16px var(--font-display);margin:20px 0 8px}
+.scroll{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:14px}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font-size:14px}
+th,td{padding:9px 10px;text-align:center;border-bottom:1px solid var(--line);white-space:nowrap}
+th{font-size:12px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.05em}
+th:first-child,td:first-child{text-align:left;position:sticky;left:0;background:var(--surface)}
+tr:last-child td{border-bottom:0}
+.pill{display:inline-block;min-width:34px;padding:2px 8px;border-radius:999px;font-weight:600}
+.ok{background:var(--ok-bg);color:var(--ok-fg)}
+.warn{background:var(--warn-bg);color:var(--warn-fg)}
+.bad{background:var(--bad-bg);color:var(--bad-fg)}
+.wait{background:var(--wait-bg);color:var(--wait-fg)}
+.muted{color:var(--muted)}
+tbody.days tr{cursor:pointer}
+tbody.days tr:hover td{background:var(--accent-soft)}
+.legend{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:var(--muted);margin-top:8px}
+.actions{display:flex;gap:8px;margin-top:16px;flex-wrap:wrap}
+.btn{border:1px solid var(--line);background:var(--surface);color:var(--fg);border-radius:10px;padding:10px 14px;font-weight:600;cursor:pointer}
+.empty{padding:22px 16px;text-align:center;color:var(--muted)}
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;z-index:20;max-width:90vw}
+.toast[hidden]{display:none}
+@media (max-width:520px){th,td{padding:8px 5px;font-size:13px}th{font-size:10.5px;letter-spacing:.02em}.pill{min-width:28px;padding:2px 6px}}
+@media (prefers-reduced-motion:reduce){.bar i{transition:none}}
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <header><h1>Journal alimentaire</h1><span class="sync" id="sync"></span></header>
+  <div class="tabs" role="tablist">
+    <button class="tab" role="tab" id="tab-saisie" aria-selected="true" data-view="saisie">Saisie du jour</button>
+    <button class="tab" role="tab" id="tab-bilan" aria-selected="false" data-view="bilan">Bilan mensuel</button>
+  </div>
+
+  <main id="view-saisie">
+    <div class="datebar">
+      <button class="icon-btn" id="prev" aria-label="Jour précédent">‹</button>
+      <div class="title" id="dtitle"></div>
+      <button class="icon-btn" id="next" aria-label="Jour suivant">›</button>
+    </div>
+    <div style="display:flex;justify-content:flex-end;margin:-4px 0 10px"><button class="today-btn" id="today" hidden>Revenir à aujourd’hui</button></div>
+    <div class="strip">
+      <div class="stat" id="st-legu"><div class="k">Légumes</div><div class="v"><span id="legu-n">0</span> <small>/ 2 minimum</small></div></div>
+      <div class="stat" id="st-eau"><div class="k">Eau</div><div class="v"><span id="eau-n">0</span> <small>/ 1,5 L</small></div><div class="bar"><i id="eau-bar" style="width:0"></i></div></div>
+    </div>
+    <div id="meals"></div>
+    <div class="card water">
+      <h2>Eau bue aujourd’hui</h2>
+      <div class="big"><input id="eau-input" inputmode="decimal" aria-label="Eau en litres" value="0"><span class="unit">litres</span></div>
+      <div class="quick" id="quick">
+        <button class="chip" data-add="10">+ 100 ml</button>
+        <button class="chip" data-add="25">+ 250 ml</button>
+        <button class="chip" data-add="50">+ 500 ml</button>
+        <button class="chip minus" data-add="-10">− 100 ml</button>
+      </div>
+    </div>
+    <p class="hint">Chaque changement est enregistré automatiquement. Les chiffres sont des portions : touchez + pour ajouter.</p>
+  </main>
+
+  <main id="view-bilan" hidden>
+    <div class="datebar">
+      <button class="icon-btn" id="mprev" aria-label="Mois précédent">‹</button>
+      <div class="title" id="mtitle"></div>
+      <button class="icon-btn" id="mnext" aria-label="Mois suivant">›</button>
+    </div>
+    <div class="tiles" id="tiles"></div>
+    <h3>Bilan par semaine</h3>
+    <div class="scroll"><table id="weeks"></table></div>
+    <div class="legend"><span><span class="pill ok">✓</span> objectif atteint</span><span><span class="pill warn">!</span> objectif manqué</span><span><span class="pill wait">…</span> semaine en cours</span><span>Eau : <span class="pill bad">&lt; 1 L</span> <span class="pill warn">1 à 1,5 L</span> <span class="pill ok">≥ 1,5 L</span></span></div>
+    <h3>Détail jour par jour</h3>
+    <div class="scroll"><table id="days"></table></div>
+    <p class="hint">Touchez un jour pour le modifier.</p>
+    <div class="actions"><button class="btn" id="export-pdf">Exporter le bilan en PDF</button> <button class="btn" id="export">Exporter le mois (CSV)</button></div>
+    <h3>Mes données</h3>
+    <p class="hint">Vos saisies sont enregistrées sur cet appareil uniquement. Faites une sauvegarde de temps en temps, ou pour passer d'un appareil à l'autre.</p>
+    <div class="actions"><button class="btn" id="backup">Sauvegarder mes données</button> <button class="btn" id="restore">Restaurer une sauvegarde</button><input type="file" id="restore-file" accept=".json,application/json" hidden></div>
+  </main>
+</div>
+<div class="toast" id="toast" hidden></div>
+
+<script src="pdf-lib.min.js"></script>
+<script>
+(function(){
+'use strict';
+var GOAL={legu:2,volai:2,pois:2,oeuf:2,eau:150};
+var FOODS=[['legu','Légumes'],['volai','Volaille'],['pois','Poisson'],['oeuf','Œufs'],['lait','Produits laitiers']];
+var MEALS=[['pd','Petit-déjeuner',['lait']],['col1','Collation',['n']],['dej','Déjeuner',null],['col2','Collation',['n']],['din','Dîner',null]];
+var LS='journal-alimentaire-v1';
+
+var boot={pushed:false};
+var days={};            // dateKey -> doc
+var pending={};         // dateKey -> timer
+var cur=new Date(); cur.setHours(12,0,0,0);
+var month=new Date(cur.getFullYear(),cur.getMonth(),1,12);
+
+function $(id){return document.getElementById(id)}
+function key(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+function parseKey(k){var p=k.split('-');return new Date(+p[0],+p[1]-1,+p[2],12)}
+function todayKey(){return key(new Date())}
+function fmtL(cl){return (cl/100).toLocaleString('fr-FR',{minimumFractionDigits:0,maximumFractionDigits:2})}
+function blank(){return {pd:{lait:0},col1:{n:0},col2:{n:0},dej:{legu:0,volai:0,pois:0,oeuf:0,lait:0},din:{legu:0,volai:0,pois:0,oeuf:0,lait:0},eau:0}}
+function clone(o){return JSON.parse(JSON.stringify(o))}
+function norm(d){var b=blank(),x=Object.assign({},d||{});
+  ['col1','col2'].forEach(function(c){if(x[c]&&x[c].n===undefined&&typeof x[c].lait==='number')x[c]={n:x[c].lait}});
+  ['pd','col1','col2','dej','din'].forEach(function(m){Object.keys(b[m]).forEach(function(f){var v=x[m]&&x[m][f];b[m][f]=typeof v==='number'&&v>=0?v:0})});
+  b.eau=typeof x.eau==='number'&&x.eau>=0?x.eau:0;return b}
+function tot(d){var t={legu:0,volai:0,pois:0,oeuf:0,lait:d.pd.lait+d.dej.lait+d.din.lait,col:d.col1.n+d.col2.n,eau:d.eau};
+  ['legu','volai','pois','oeuf'].forEach(function(f){t[f]=d.dej[f]+d.din[f]});return t}
+function toast(msg){var t=$('toast');t.textContent=msg;t.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(function(){t.hidden=true},2600)}
+
+/* ---------- storage ---------- */
+function saveLocal(){try{localStorage.setItem(LS,JSON.stringify(days))}catch(e){}}
+function loadLocal(){try{var s=localStorage.getItem(LS);if(s){var o=JSON.parse(s);Object.keys(o).forEach(function(k){days[k]=norm(o[k])})}}catch(e){}}
+function schedule(k){saveLocal()}
+function setSync(){$('sync').textContent='Enregistré sur cet appareil'}
+
+/* ---------- saisie ---------- */
+function day(k){return days[k]||blank()}
+function mutate(k,fn){var d=clone(day(k));fn(d);days[k]=d;schedule(k);renderSaisie();if(!$('view-bilan').hidden)renderBilan()}
+
+/* eau : rouge < 1 L, orange de 1 L inclus à 1,5 L exclu, vert >= 1,5 L */
+function waterStat(cl){return cl<100?'low':(cl<GOAL.eau?'mid':'ok')}
+function leguStat(n){return n<1?'low':(n<GOAL.legu?'mid':'ok')}
+function leguPill(n,txt){var c={low:'bad',mid:'warn',ok:'ok'}[leguStat(n)];return '<span class="pill '+c+'">'+txt+'</span>'}
+/* légumes, bilan hebdo : objectif 14 ; rouge < 12 ; orange de 12 à 13 ; vert >= 14 */
+function weekLeguPill(n){var c=n<12?'bad':(n<14?'warn':'ok');return '<span class="pill '+c+'">'+n+'</span>'}
+function waterPill(cl,txt){var c={low:'bad',mid:'warn',ok:'ok'}[waterStat(cl)];return '<span class="pill '+c+'">'+txt+'</span>'}
+function paintWater(cl){
+  $('eau-n').textContent=fmtL(cl);
+  $('eau-bar').style.width=Math.min(100,cl/GOAL.eau*100)+'%';
+  var st=$('st-eau');st.classList.remove('low','mid','ok','done');st.classList.add(waterStat(cl));
+}
+function mlab(m){return m[0]==='col1'?'collation du matin':m[0]==='col2'?'collation de l’après-midi':m[1].toLowerCase()}
+function renderSaisie(){
+  var k=key(cur),d=day(k),t=tot(d);
+  var fr=new Intl.DateTimeFormat('fr-FR',{weekday:'long',day:'numeric',month:'long'}).format(cur);
+  $('dtitle').textContent=fr;
+  $('today').hidden=(k===todayKey());
+  $('next').disabled=(k>=todayKey());
+  $('next').style.opacity=$('next').disabled?.35:1;
+  $('legu-n').textContent=t.legu;
+  var sl=$('st-legu');sl.classList.remove('low','mid','ok','done');sl.classList.add(leguStat(t.legu));
+  $('eau-n').textContent=fmtL(t.eau);
+  paintWater(t.eau);
+  var html='';
+  MEALS.forEach(function(m){
+    var col=(m[2]&&m[2][0]==='n');
+    html+='<section class="card">'+(col?'':'<h2>'+m[1]+'</h2>');
+    (col?[['n','']]:FOODS).forEach(function(f){
+      if(!col&&m[2]&&m[2].indexOf(f[0])<0)return;
+      var v=d[m[0]][f[0]];
+      html+='<div class="row"><span class="name">'+(col?m[1]:f[1])+'</span><div class="stepper">'+
+        '<button data-m="'+m[0]+'" data-f="'+f[0]+'" data-d="-1" aria-label="Retirer '+(f[1]?f[1]+' ':'')+mlab(m)+'">−</button>'+
+        '<output class="'+(v?'on':'')+'">'+v+'</output>'+
+        '<button data-m="'+m[0]+'" data-f="'+f[0]+'" data-d="1" aria-label="Ajouter '+(f[1]?f[1]+' ':'')+mlab(m)+'">+</button></div></div>';
+    });
+    html+='</section>';
+  });
+  $('meals').innerHTML=html;
+  var inp=$('eau-input');
+  if(document.activeElement!==inp)inp.value=fmtL(d.eau);
+}
+
+$('meals').addEventListener('click',function(e){
+  var b=e.target.closest('button[data-m]');if(!b)return;
+  var m=b.dataset.m,f=b.dataset.f,dl=+b.dataset.d;
+  mutate(key(cur),function(d){d[m][f]=Math.max(0,Math.min(20,d[m][f]+dl))});
+});
+$('quick').addEventListener('click',function(e){
+  var b=e.target.closest('button[data-add]');if(!b)return;
+  var add=+b.dataset.add;
+  mutate(key(cur),function(d){d.eau=Math.max(0,Math.min(1000,d.eau+add))});
+  $('eau-input').value=fmtL(day(key(cur)).eau);
+});
+$('eau-input').addEventListener('input',function(){
+  var v=parseFloat(this.value.replace(',','.'));
+  if(isNaN(v)||v<0)return;
+  var k=key(cur),cl=Math.min(1000,Math.round(v*100));
+  var d=clone(day(k));d.eau=cl;days[k]=d;schedule(k);
+  paintWater(cl);
+});
+$('eau-input').addEventListener('blur',function(){this.value=fmtL(day(key(cur)).eau);if(!$('view-bilan').hidden)renderBilan()});
+$('eau-input').addEventListener('focus',function(){this.select()});
+$('prev').onclick=function(){cur.setDate(cur.getDate()-1);renderSaisie()};
+$('next').onclick=function(){if(key(cur)<todayKey()){cur.setDate(cur.getDate()+1);renderSaisie()}};
+$('today').onclick=function(){cur=new Date();cur.setHours(12,0,0,0);renderSaisie()};
+
+/* ---------- bilan ---------- */
+function pill(v,ok,finished,txt){
+  var c=ok?'ok':(finished?'warn':'wait');
+  return '<span class="pill '+c+'">'+(txt!==undefined?txt:v)+'</span>';
+}
+function monday(d){var x=new Date(d);var wd=(x.getDay()+6)%7;x.setDate(x.getDate()-wd);x.setHours(12,0,0,0);return x}
+var dm=new Intl.DateTimeFormat('fr-FR',{day:'numeric',month:'short'});
+
+function monthData(){
+  var y=month.getFullYear(),m=month.getMonth();
+  var first=new Date(y,m,1,12),last=new Date(y,m+1,0,12),today=todayKey();
+  var weeks=[],s=monday(first);
+  while(s<=last){
+    var e=new Date(s);e.setDate(e.getDate()+6);
+    var a=s<first?first:s,b=e>last?last:e;
+    var w={start:new Date(a),end:new Date(b),partial:(a>s||b<e),logged:0,legu:0,leguSum:0,col:0,volai:0,pois:0,oeuf:0,eauSum:0,eauN:0};
+    for(var d=new Date(a);d<=b;d.setDate(d.getDate()+1)){
+      var dd=days[key(d)];if(!dd)continue;
+      var t=tot(dd);w.logged++;w.volai+=t.volai;w.pois+=t.pois;w.oeuf+=t.oeuf;
+      if(t.legu>=GOAL.legu)w.legu++;
+      w.leguSum+=t.legu;w.col+=t.col;
+      if(t.eau>0){w.eauSum+=t.eau;w.eauN++}
+    }
+    w.finished=key(b)<today;
+    weeks.push(w);
+    s=new Date(s);s.setDate(s.getDate()+7);
+  }
+  return {first:first,last:last,weeks:weeks};
+}
+
+function renderBilan(){
+  var md=monthData(),y=month.getFullYear(),m=month.getMonth();
+  $('mtitle').textContent=new Intl.DateTimeFormat('fr-FR',{month:'long',year:'numeric'}).format(month);
+  var now=new Date(),isCur=(y===now.getFullYear()&&m===now.getMonth());
+  $('mnext').disabled=(y>now.getFullYear()||(y===now.getFullYear()&&m>=now.getMonth()));
+  $('mnext').style.opacity=$('mnext').disabled?.35:1;
+
+  var logged=0,leguOK=0,eauSum=0,eauN=0,exp=isCur?now.getDate():md.last.getDate();
+  for(var d=new Date(md.first);d<=md.last;d.setDate(d.getDate()+1)){
+    var dd=days[key(d)];if(!dd)continue;var t=tot(dd);logged++;
+    if(t.legu>=GOAL.legu)leguOK++;
+    if(t.eau>0){eauSum+=t.eau;eauN++}
+  }
+  var fin=md.weeks.filter(function(w){return w.finished&&w.logged>0});
+  var goalsOK=0;fin.forEach(function(w){['volai','pois','oeuf'].forEach(function(f){if(w[f]>=GOAL[f])goalsOK++})});
+  var avg=eauN?eauSum/eauN:0;
+  $('tiles').innerHTML=
+    tile('Jours saisis',logged,'/ '+exp)+
+    tile('Eau moyenne',eauN?fmtL(Math.round(avg)):'–','L / jour',eauN?waterStat(avg):'');
+
+  var wh='<thead><tr><th>Semaine</th><th>Volaille</th><th>Poisson</th><th>Œufs</th><th>Légumes /14</th><th>Collations</th><th>Eau moy.</th></tr></thead><tbody>';
+  md.weeks.forEach(function(w){
+    var lab=dm.format(w.start)+' – '+dm.format(w.end)+(w.partial?' <span class="muted">*</span>':'');
+    if(!w.logged){wh+='<tr><td>'+lab+'</td><td colspan="6" class="muted">non saisi</td></tr>';return}
+    var ea=w.eauN?w.eauSum/w.eauN:0;
+    wh+='<tr><td>'+lab+'</td>'+
+      '<td>'+leguPill(w.volai,w.volai)+'</td>'+
+      '<td>'+leguPill(w.pois,w.pois)+'</td>'+
+      '<td>'+leguPill(w.oeuf,w.oeuf)+'</td>'+
+      '<td>'+weekLeguPill(w.leguSum)+'</td>'+
+      '<td>'+w.col+'</td>'+
+      '<td>'+(w.eauN?waterPill(ea,fmtL(Math.round(ea))):'<span class="pill wait">–</span>')+'</td></tr>';
+  });
+  wh+='</tbody>';
+  $('weeks').innerHTML=wh;
+  var anyPartial=md.weeks.some(function(w){return w.partial});
+
+  var dh='<thead><tr><th>Jour</th><th>Légumes</th><th>Volaille</th><th>Poisson</th><th>Œufs</th><th>Laitiers</th><th>Collations</th><th>Eau (L)</th></tr></thead><tbody class="days">';
+  var cnt=0,fd=new Intl.DateTimeFormat('fr-FR',{weekday:'short',day:'numeric'});
+  var upto=isCur?now.getDate():md.last.getDate();
+  for(var i=1;i<=upto;i++){
+    var dt=new Date(y,m,i,12),k=key(dt),dd2=days[k];
+    var lab2=fd.format(dt);
+    if(!dd2){dh+='<tr data-k="'+k+'"><td>'+lab2+'</td><td colspan="7" class="muted">non saisi</td></tr>';continue}
+    var t2=tot(dd2);cnt++;
+    dh+='<tr data-k="'+k+'"><td>'+lab2+'</td><td>'+leguPill(t2.legu,t2.legu)+'</td><td>'+t2.volai+'</td><td>'+t2.pois+'</td><td>'+t2.oeuf+'</td><td>'+t2.lait+'</td><td>'+t2.col+'</td><td>'+waterPill(t2.eau,fmtL(t2.eau))+'</td></tr>';
+  }
+  dh+='</tbody>';
+  $('days').innerHTML=dh;
+  var note=$('weeks-note');
+  if(!note){note=document.createElement('p');note.id='weeks-note';note.className='hint';$('weeks').parentNode.insertAdjacentElement('afterend',note)}
+  note.hidden=!anyPartial;
+  note.textContent=anyPartial?'* Semaine à cheval sur deux mois : seuls les jours de ce mois sont comptés.':'';
+}
+function tile(k,v,s,cls){return '<div class="stat '+(cls||'')+'"><div class="k">'+k+'</div><div class="v">'+v+' <small>'+s+'</small></div></div>'}
+
+$('days').addEventListener('click',function(e){
+  var tr=e.target.closest('tr[data-k]');if(!tr)return;
+  cur=parseKey(tr.dataset.k);show('saisie');renderSaisie();window.scrollTo(0,0);
+});
+$('mprev').onclick=function(){month=new Date(month.getFullYear(),month.getMonth()-1,1,12);renderBilan()};
+$('mnext').onclick=function(){if($('mnext').disabled)return;month=new Date(month.getFullYear(),month.getMonth()+1,1,12);renderBilan()};
+
+$('export').onclick=async function(){
+  var y=month.getFullYear(),m=month.getMonth(),n=new Date(y,m+1,0).getDate();
+  var rows=[['Date','Légumes','Volaille','Poisson','Œufs','Produits laitiers','Collations','Eau (L)']];
+  for(var i=1;i<=n;i++){var k=key(new Date(y,m,i,12)),dd=days[k];if(!dd)continue;var t=tot(dd);
+    rows.push([k,t.legu,t.volai,t.pois,t.oeuf,t.lait,t.col,(t.eau/100).toString().replace('.',',')])}
+  if(rows.length===1){toast('Rien à exporter ce mois-ci');return}
+  var csv='\ufeff'+rows.map(function(r){return r.join(';')}).join('\n');
+  try{await saveFile('journal-alimentaire-'+y+'-'+String(m+1).padStart(2,'0')+'.csv',csv,'text/csv;charset=utf-8')}
+  catch(e){toast('Export impossible')}
+};
+
+
+/* ---------- export PDF (bilan du mois, avec couleurs) ---------- */
+var PDFCOL={ok:['#d4ecd9','#1d5a34'],warn:['#fbe3c3','#7a4410'],bad:['#f6c9c4','#8a1f17'],wait:['#e8ece9','#4b5a52']};
+function readTable(el){
+  var out={head:[],rows:[]};
+  el.querySelectorAll('thead th').forEach(function(th){out.head.push(th.textContent.trim())});
+  el.querySelectorAll('tbody tr').forEach(function(tr){
+    var cells=[];
+    tr.querySelectorAll('td').forEach(function(td){
+      var pl=td.querySelector('.pill');
+      var cls=null;if(pl){['ok','warn','bad','wait'].forEach(function(c){if(pl.classList.contains(c))cls=c})}
+      cells.push({t:td.textContent.trim(),cls:cls,span:td.colSpan||1,muted:td.classList.contains('muted')});
+    });
+    out.rows.push(cells);
+  });
+  return out;
+}
+async function buildPdf(){
+  var L=window.PDFLib,rgb=L.rgb;
+  function C(h){return rgb(parseInt(h.slice(1,3),16)/255,parseInt(h.slice(3,5),16)/255,parseInt(h.slice(5,7),16)/255)}
+  var doc=await L.PDFDocument.create();
+  var reg=await doc.embedFont(L.StandardFonts.Helvetica),bold=await doc.embedFont(L.StandardFonts.HelveticaBold);
+  var W=595.28,H=841.89,M=40,CW=W-2*M,BOT=48,RH=18;
+  var page,y,pages=[];
+  function newPage(){page=doc.addPage([W,H]);pages.push(page);y=H-M}
+  function txt(t,x,yy,size,font,color){page.drawText(t,{x:x,y:yy,size:size,font:font||reg,color:color||C('#17231d')})}
+  function ctr(t,x,w,yy,size,font,color){var f=font||reg;var tw=f.widthOfTextAtSize(t,size);txt(t,x+(w-tw)/2,yy,size,f,color)}
+  function table(data,widths){
+    function head(){
+      var x=M;
+      page.drawRectangle({x:M,y:y-RH,width:CW,height:RH,color:C('#2c6e4f')});
+      data.head.forEach(function(h,i){
+        h=h.toUpperCase();
+        if(i===0)txt(h,x+6,y-12.5,8,bold,C('#ffffff'));else ctr(h,x,widths[i],y-12.5,8,bold,C('#ffffff'));
+        x+=widths[i];
+      });
+      y-=RH;
+    }
+    if(y-2*RH<BOT)newPage();
+    head();
+    data.rows.forEach(function(r){
+      if(y-RH<BOT){newPage();head()}
+      var x=M,ci=0;
+      r.forEach(function(c){
+        var w=0;for(var k=0;k<c.span;k++)w+=widths[ci+k];
+        if(c.cls){
+          var col=PDFCOL[c.cls];
+          page.drawRectangle({x:x+3,y:y-RH+2.5,width:w-6,height:RH-5,color:C(col[0])});
+          ctr(c.t,x,w,y-12.5,9.5,bold,C(col[1]));
+        }else if(ci===0){txt(c.t,x+6,y-12.5,9.5,reg)}
+        else{ctr(c.t,x,w,y-12.5,9.5,reg,c.muted?C('#7a877f'):C('#17231d'))}
+        x+=w;ci+=c.span;
+      });
+      page.drawLine({start:{x:M,y:y-RH},end:{x:M+CW,y:y-RH},thickness:.5,color:C('#dde4de')});
+      y-=RH;
+    });
+  }
+  newPage();
+  var title=$('mtitle').textContent;title=title.charAt(0).toUpperCase()+title.slice(1);
+  txt('Journal alimentaire',M,y-16,20,bold,C('#17231d'));
+  txt(title,M,y-36,13,reg,C('#5d6b63'));
+  y-=56;
+  // tuiles de synthèse
+  var tiles=[].slice.call($('tiles').querySelectorAll('.stat')),tw=(CW-(tiles.length-1)*8)/tiles.length,x0=M;
+  tiles.forEach(function(t){
+    var k=t.querySelector('.k').textContent,v=t.querySelector('.v').textContent.replace(/\s+/g,' ').trim();
+    page.drawRectangle({x:x0,y:y-44,width:tw,height:44,borderColor:C('#dde4de'),borderWidth:.8,color:C('#ffffff')});
+    var kk=k.toUpperCase();txt(kk.length>22?kk.slice(0,22):kk,x0+8,y-14,6.8,reg,C('#5d6b63'));
+    var col=t.classList.contains('low')?'#8a1f17':t.classList.contains('mid')?'#7a4410':t.classList.contains('ok')?'#1d5a34':'#17231d';
+    txt(v,x0+8,y-33,12,bold,C(col));
+    x0+=tw+8;
+  });
+  y-=62;
+  txt('Bilan par semaine',M,y-10,12,bold);y-=18;
+  var wk=readTable($('weeks'));
+  table(wk,[115,62,62,62,72,70,72]);
+  y-=6;
+  var notes=['* Semaine a cheval sur deux mois : seuls les jours de ce mois sont comptes.'.replace('a cheval','à cheval').replace('comptes','comptés'),
+    'Eau : rouge moins de 1 L, orange de 1 L à moins de 1,5 L, vert 1,5 L et plus.',
+    'Légumes (jour) : rouge 0, orange 1, vert 2 et plus. Légumes (semaine) : rouge moins de 12, orange 12 à 13, vert 14 et plus.',
+    'Volaille, poisson, œufs (semaine) : rouge 0, orange 1, vert 2 et plus.'];
+  notes.forEach(function(n,i){if(i===0&&$('weeks-note').hidden)return;txt(n,M,y-8,7.8,reg,C('#5d6b63'));y-=11});
+  y-=12;
+  if(y-3*RH<BOT)newPage();
+  txt('Détail jour par jour',M,y-10,12,bold);y-=18;
+  var dy=readTable($('days'));
+  table(dy,[85,60,58,58,58,60,66,70]);
+  var d=new Date(),gen='Généré le '+d.toLocaleDateString('fr-FR');
+  pages.forEach(function(pg,i){
+    var t=gen+'  -  page '+(i+1)+'/'+pages.length;
+    pg.drawText(t,{x:W-M-reg.widthOfTextAtSize(t,7.5),y:24,size:7.5,font:reg,color:C('#7a877f')});
+  });
+  return await doc.save();
+}
+$('export-pdf').onclick=async function(){
+  if(!window.PDFLib){toast('Export PDF indisponible');return}
+  try{
+    var bytes=await buildPdf();
+    var y=month.getFullYear(),m=month.getMonth();
+    await saveFile('journal-alimentaire-'+y+'-'+String(m+1).padStart(2,'0')+'.pdf',bytes,'application/pdf');
+  }catch(e){toast('Export PDF impossible')}
+};
+
+/* ---------- navigation ---------- */
+function show(v){
+  $('view-saisie').hidden=(v!=='saisie');$('view-bilan').hidden=(v!=='bilan');
+  $('tab-saisie').setAttribute('aria-selected',v==='saisie');$('tab-bilan').setAttribute('aria-selected',v==='bilan');
+  if(v==='bilan')renderBilan();
+}
+document.querySelectorAll('.tab').forEach(function(b){b.onclick=function(){show(b.dataset.view);window.scrollTo(0,0)}});
+
+/* ---------- fichiers : export, sauvegarde, restauration ---------- */
+async function saveFile(name,data,mime){
+  var blob=new Blob([data],{type:mime});
+  try{
+    var f=new File([blob],name,{type:mime});
+    if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f]});return}
+  }catch(e){if(e&&e.name==='AbortError')return}
+  var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;
+  document.body.appendChild(a);a.click();
+  setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},1500);
+}
+$('backup').onclick=async function(){
+  var keys=Object.keys(days);
+  if(!keys.length){toast('Aucune donnée à sauvegarder');return}
+  var payload={app:'journal-alimentaire',version:1,exportedAt:new Date().toISOString(),days:days};
+  try{await saveFile('journal-alimentaire-sauvegarde-'+todayKey()+'.json',JSON.stringify(payload),'application/json')}
+  catch(e){toast('Sauvegarde impossible')}
+};
+$('restore').onclick=function(){$('restore-file').click()};
+$('restore-file').onchange=function(){
+  var f=this.files&&this.files[0];if(!f)return;
+  var input=this,r=new FileReader();
+  r.onload=function(){
+    try{
+      var o=JSON.parse(r.result);
+      if(!o||o.app!=='journal-alimentaire'||!o.days)throw new Error('format');
+      var n=0;
+      Object.keys(o.days).forEach(function(k){if(/^\d{4}-\d{2}-\d{2}$/.test(k)){days[k]=norm(o.days[k]);n++}});
+      saveLocal();renderSaisie();if(!$('view-bilan').hidden)renderBilan();
+      toast(n+' jour'+(n>1?'s':'')+' restauré'+(n>1?'s':''));
+    }catch(e){toast('Fichier de sauvegarde non reconnu')}
+    input.value='';
+  };
+  r.readAsText(f);
+};
+
+/* ---------- boot ---------- */
+loadLocal();setSync();renderSaisie();
+try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){}
+if('serviceWorker' in navigator){window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})})}
+})();
+</script>
+</body>
+</html>
